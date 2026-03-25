@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!--
+=======================================================
+  소설 뷰어 템플릿 v1.0
+  이 템플릿을 사용할 때 Claude가 교체할 항목:
+
+  [NOVEL_TITLE]        소설 제목 (예: 랜턴)
+  [NOVEL_SUBTITLE]     부제 (예: 한재이·서윤의 며칠)
+  [NOVEL_DATE]         날짜 (예: 2026년 봄)
+  [CLOSING_TEXT]       마무리 문구 (예: 2026년 봄, 제주에서)
+
+  챕터 구조:
+  - <section class="chapter" id="ch1"> ... </section>
+  - <section class="interlude" id="inter1"> ... </section>
+  - <section class="epilogue" id="epilogue"> ... </section>
+
+  목차 드로어와 하단 상태 바의 sections 배열도
+  챕터 구성에 맞게 교체한다.
+=======================================================
+-->
+<title>[NOVEL_TITLE] — [NOVEL_SUBTITLE]</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400;700&display=swap');
+
+  :root {
+    --ink: #1c1c1c;
+    --ink-light: #555555;
+    --ink-faint: #999999;
+    --rule: #dddddd;
+    --bg: #faf8f5;
+    --paper: #ffffff;
+    --accent: #8a7060;
+    --max-width: 640px;
+    --body-size: 1.05rem;
+    --body-line: 2.0;
+    --side-pad: 1.5rem;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Noto Serif KR', 'Noto Serif CJK KR', Georgia, serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: var(--body-size);
+    line-height: var(--body-line);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  /* ── 표지 ── */
+  .cover {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 3rem var(--side-pad);
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+  .cover-title {
+    font-size: clamp(2.8rem, 10vw, 5rem);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    margin-bottom: 0.6rem;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 0.3s;
+  }
+  .cover-subtitle {
+    font-size: clamp(0.85rem, 2.5vw, 1rem);
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 0.6s;
+  }
+  .cover-rule {
+    width: 32px;
+    border: none;
+    border-top: 1px solid var(--rule);
+    margin: 2rem auto;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 0.9s;
+  }
+  .cover-year {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 1.1s;
+  }
+  .cover-scroll {
+    position: absolute;
+    bottom: 2.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.75rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.12em;
+    opacity: 0;
+    animation: fadeUp 1s ease forwards 1.5s;
+  }
+  .cover-scroll::after {
+    content: '';
+    display: block;
+    width: 1px;
+    height: 28px;
+    background: var(--rule);
+    margin: 0.6rem auto 0;
+    animation: pulse 2s ease-in-out infinite 2s;
+  }
+
+  /* ── 목차 ── */
+  .toc-section {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    padding: 5rem var(--side-pad) 4rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .toc-label {
+    font-size: 0.7rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 2rem;
+  }
+  .toc-list { list-style: none; }
+  .toc-list li {
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    align-items: baseline;
+    gap: 0.8rem;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  .toc-list li:last-child { border-bottom: none; }
+  .toc-list li:hover { color: var(--accent); }
+  .toc-list li:hover .toc-ch-num { color: var(--accent); }
+  .toc-ch-num {
+    font-size: 0.75rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    min-width: 3.5rem;
+    flex-shrink: 0;
+    transition: color 0.2s;
+  }
+  .toc-ch-pov {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    min-width: 2rem;
+    flex-shrink: 0;
+  }
+  .toc-ch-name { font-size: 0.9rem; }
+  .toc-list li.is-interlude {
+    padding: 0.3rem 0 0.3rem 1rem;
+    border-bottom: none;
+  }
+  .toc-list li.is-interlude .toc-ch-name {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+  }
+  .toc-list li.is-interlude:hover { color: var(--ink-faint); }
+
+  /* ── 본문 공통 ── */
+  .prose {
+    max-width: var(--max-width);
+    margin: 0 auto;
+    padding: 0 var(--side-pad);
+  }
+
+  /* ── 챕터 ── */
+  .chapter {
+    padding-top: 5rem;
+    padding-bottom: 3rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .chapter-header { margin-bottom: 3rem; }
+  .ch-num {
+    font-size: 0.7rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.15em;
+    margin-bottom: 0.4rem;
+  }
+  .ch-title {
+    font-size: clamp(1.4rem, 4vw, 1.9rem);
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 0.3rem;
+    line-height: 1.3;
+  }
+  .ch-pov {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* ── 인터루드 ── */
+  .interlude {
+    padding-top: 4rem;
+    padding-bottom: 3rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .interlude-header {
+    text-align: center;
+    margin-bottom: 3rem;
+  }
+  .interlude-title {
+    font-size: 0.85rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+  }
+  .interlude-rule {
+    width: 20px;
+    border: none;
+    border-top: 1px solid var(--rule);
+    margin: 1rem auto 0;
+  }
+
+  /* ── 에필로그 ── */
+  .epilogue {
+    padding-top: 5rem;
+    padding-bottom: 5rem;
+  }
+  .epilogue-header { margin-bottom: 3rem; }
+  .ep-title {
+    font-size: clamp(1.2rem, 3.5vw, 1.6rem);
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 0.3rem;
+  }
+  .ep-pov {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* ── 단락 ── */
+  p {
+    margin-bottom: 1.4em;
+    text-align: justify;
+  }
+  p.single { margin-bottom: 1.4em; }
+  p.scene-gap { margin-top: 2rem; }
+
+  /* ── 인용 단락 ── */
+  .quoted {
+    margin: 1rem 0 1rem 1rem;
+    padding-left: 0.9rem;
+    border-left: 2px solid var(--rule);
+    font-size: 0.92rem;
+    color: #444444;
+    line-height: 1.85;
+  }
+
+  /* ── 마무리 ── */
+  .closing { margin-top: 3.5rem; text-align: center; }
+  .closing-rule {
+    width: 20px;
+    border: none;
+    border-top: 1px solid var(--rule);
+    margin: 0 auto 1rem;
+  }
+  .closing-text {
+    font-size: 0.8rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── 탑 버튼 ── */
+  .back-top {
+    display: block;
+    text-align: center;
+    padding: 2.5rem var(--side-pad);
+    font-size: 0.75rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.15em;
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+  .back-top:hover { color: var(--accent); }
+
+  /* ── 진행 바 ── */
+  #progress-bar {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    width: 0%;
+    z-index: 100;
+    transition: width 0.1s linear;
+  }
+
+  /* ── 네비게이션 ── */
+  #nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    background: rgba(250, 248, 245, 0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+    z-index: 90;
+    padding: 0.7rem var(--side-pad);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    opacity: 0;
+    transform: translateY(-100%);
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  #nav.visible { opacity: 1; transform: translateY(0); }
+  .nav-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+  }
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .font-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.15rem 0.3rem;
+  }
+  .font-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--ink-faint);
+    font-family: inherit;
+    padding: 0.1rem 0.3rem;
+    line-height: 1;
+    transition: color 0.2s;
+    border-radius: 3px;
+  }
+  .font-btn:hover { color: var(--accent); }
+  .font-btn.active { color: var(--ink); font-weight: 700; }
+  .font-btn.size-s { font-size: 0.7rem; }
+  .font-btn.size-m { font-size: 0.8rem; }
+  .font-btn.size-l { font-size: 0.95rem; }
+  .nav-menu-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+    font-family: inherit;
+    padding: 0;
+  }
+  .nav-menu-btn:hover { color: var(--accent); }
+
+  /* ── 목차 드로어 ── */
+  #drawer {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(280px, 80vw);
+    background: var(--paper);
+    border-left: 1px solid var(--rule);
+    z-index: 200;
+    transform: translateX(100%);
+    transition: transform 0.3s ease;
+    overflow-y: auto;
+    padding: 2rem 1.5rem;
+  }
+  #drawer.open { transform: translateX(0); }
+  #drawer-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.2);
+    z-index: 190;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #drawer-overlay.visible { opacity: 1; pointer-events: all; }
+  .drawer-close {
+    display: block;
+    text-align: right;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    font-family: inherit;
+    margin-bottom: 1.5rem;
+  }
+  .drawer-list { list-style: none; }
+  .drawer-list li {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  .drawer-list li:last-child { border: none; }
+  .drawer-list li:hover { color: var(--accent); }
+  .drawer-list li.is-interlude {
+    font-size: 0.78rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    border: none;
+    padding: 0.2rem 0 0.2rem 0.8rem;
+  }
+
+  /* ── 하단 읽기 상태 바 ── */
+  #reading-status {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: rgba(250, 248, 245, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-top: 1px solid var(--rule);
+    padding: 0.5rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 80;
+    opacity: 0;
+    transform: translateY(100%);
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  #reading-status.visible { opacity: 1; transform: translateY(0); }
+  .status-chapter {
+    font-size: 0.72rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 70%;
+  }
+  .status-percent {
+    font-size: 0.72rem;
+    font-weight: 300;
+    color: var(--ink-faint);
+    letter-spacing: 0.06em;
+    flex-shrink: 0;
+  }
+
+  /* ── 애니메이션 ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.4; }
+    50%       { opacity: 1; }
+  }
+
+  /* ── 반응형 ── */
+  @media (min-width: 768px) {
+    :root { --body-size: 1.08rem; --side-pad: 2.5rem; }
+  }
+  @media (min-width: 1024px) {
+    :root { --body-size: 1.1rem; --side-pad: 3rem; --max-width: 660px; }
+  }
+
+  /* ── 다크모드 ── */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e8e4de;
+      --ink-light: #b0a898;
+      --ink-faint: #776e63;
+      --rule: #333333;
+      --bg: #171512;
+      --paper: #1e1b18;
+      --accent: #c4a882;
+    }
+    #nav { background: rgba(30, 27, 24, 0.92); }
+    #reading-status { background: rgba(30, 27, 24, 0.88); }
+    .quoted { color: #b0a898; }
+  }
+</style>
+</head>
+<body>
+
+<div id="reading-status">
+  <span class="status-chapter" id="status-chapter-name"></span>
+  <span class="status-percent" id="status-percent"></span>
+</div>
+
+<div id="progress-bar"></div>
+
+<nav id="nav">
+  <span class="nav-title">[NOVEL_TITLE]</span>
+  <div class="nav-right">
+    <div class="font-controls">
+      <button class="font-btn size-s" onclick="setFontSize('s')" title="작게">가</button>
+      <button class="font-btn size-m active" onclick="setFontSize('m')" title="보통">가</button>
+      <button class="font-btn size-l" onclick="setFontSize('l')" title="크게">가</button>
+    </div>
+    <button class="nav-menu-btn" onclick="openDrawer()">목차</button>
+  </div>
+</nav>
+
+<div id="drawer-overlay" onclick="closeDrawer()"></div>
+<div id="drawer">
+  <button class="drawer-close" onclick="closeDrawer()">닫기</button>
+  <ul class="drawer-list">
+    <!-- [DRAWER_ITEMS]
+    챕터 구성에 맞게 아래 형식으로 채운다.
+    일반 챕터:
+      <li onclick="goTo('ch1'); closeDrawer()">
+        <span style="color:var(--ink-faint);font-size:0.75rem;margin-right:0.5rem;">1장</span> 챕터제목
+      </li>
+    인터루드:
+      <li class="is-interlude" onclick="goTo('inter1'); closeDrawer()">사이 — 제목</li>
+    에필로그:
+      <li onclick="goTo('epilogue'); closeDrawer()">
+        <span style="color:var(--ink-faint);font-size:0.75rem;margin-right:0.5rem;">에필로그</span> 제목
+      </li>
+    -->
+  </ul>
+</div>
+
+<!-- 표지 -->
+<section class="cover" id="top">
+  <h1 class="cover-title">[NOVEL_TITLE]</h1>
+  <p class="cover-subtitle">[NOVEL_SUBTITLE]</p>
+  <hr class="cover-rule">
+  <p class="cover-year">[NOVEL_DATE]</p>
+  <span class="cover-scroll">아래로</span>
+</section>
+
+<!-- 목차 -->
+<section class="toc-section">
+  <div class="prose">
+    <p class="toc-label">차례</p>
+    <ul class="toc-list">
+      <!-- [TOC_ITEMS]
+      챕터 구성에 맞게 아래 형식으로 채운다.
+      일반 챕터:
+        <li onclick="goTo('ch1')">
+          <span class="toc-ch-num">1장</span>
+          <span class="toc-ch-pov">시점인물</span>
+          <span class="toc-ch-name">챕터제목</span>
+        </li>
+      인터루드:
+        <li class="is-interlude" onclick="goTo('inter1')">
+          <span class="toc-ch-name">사이 — 제목</span>
+        </li>
+      에필로그:
+        <li onclick="goTo('epilogue')">
+          <span class="toc-ch-num">에필로그</span>
+          <span class="toc-ch-pov">시점인물</span>
+          <span class="toc-ch-name">제목</span>
+        </li>
+      -->
+    </ul>
+  </div>
+</section>
+
+<!-- ========================================================
+  [CHAPTERS]
+  챕터는 아래 세 가지 형식 중 하나를 사용한다.
+
+  ① 일반 챕터:
+  <section class="chapter" id="ch1">
+    <div class="prose">
+      <div class="chapter-header">
+        <p class="ch-num">1장</p>
+        <h2 class="ch-title">챕터제목</h2>
+        <p class="ch-pov">시점인물</p>
+      </div>
+      <p>본문...</p>
+      <p class="scene-gap">장면 전환 후 첫 문단</p>
+      <p class="single">강조할 짧은 문단</p>
+      <p class="quoted">인용 또는 편지 텍스트</p>
+    </div>
+  </section>
+
+  ② 인터루드 (사이 장면):
+  <section class="interlude" id="inter1">
+    <div class="prose">
+      <div class="interlude-header">
+        <p class="interlude-title">사이 — 제목</p>
+        <hr class="interlude-rule">
+      </div>
+      <p>본문...</p>
+    </div>
+  </section>
+
+  ③ 에필로그:
+  <section class="epilogue" id="epilogue">
+    <div class="prose">
+      <div class="epilogue-header">
+        <h2 class="ep-title">에필로그</h2>
+        <p class="ep-pov">시점인물 — 부제</p>
+      </div>
+      <p>본문...</p>
+      <div class="closing">
+        <hr class="closing-rule">
+        <p class="closing-text">[CLOSING_TEXT]</p>
+      </div>
+    </div>
+  </section>
+======================================================== -->
+
+
+<a href="#top" class="back-top">처음으로</a>
+
+<script>
+  // 글자 크기 조절
+  const fontSizes = { s: '0.92rem', m: '1.05rem', l: '1.2rem' };
+  function setFontSize(size) {
+    document.documentElement.style.setProperty('--body-size', fontSizes[size]);
+    document.querySelectorAll('.font-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelector(`.font-btn.size-${size}`).classList.add('active');
+  }
+
+  // [SECTIONS_ARRAY]
+  // 챕터 구성에 맞게 아래 배열을 교체한다.
+  // { id: 'ch1', label: '1장 · 챕터제목' } 형식으로 작성.
+  const sections = [
+    // 예시:
+    // { id: 'ch1',      label: '1장 · 챕터제목' },
+    // { id: 'inter1',   label: '사이 · 인터루드제목' },
+    // { id: 'epilogue', label: '에필로그 · 제목' },
+  ];
+
+  function getCurrentChapter() {
+    const scrollMid = window.scrollY + window.innerHeight * 0.4;
+    let current = null;
+    for (const s of sections) {
+      const el = document.getElementById(s.id);
+      if (el && el.getBoundingClientRect().top + window.scrollY <= scrollMid) {
+        current = s.label;
+      }
+    }
+    return current;
+  }
+
+  // 스크롤 이벤트
+  window.addEventListener('scroll', () => {
+    const scrollTop = window.scrollY;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+
+    // 진행 바
+    document.getElementById('progress-bar').style.width = progress + '%';
+
+    // 상단 네비게이션
+    const nav = document.getElementById('nav');
+    if (scrollTop > window.innerHeight * 0.8) {
+      nav.classList.add('visible');
+    } else {
+      nav.classList.remove('visible');
+    }
+
+    // 하단 상태 바
+    const status = document.getElementById('reading-status');
+    const chapterName = getCurrentChapter();
+    if (scrollTop > window.innerHeight * 0.8 && chapterName) {
+      document.getElementById('status-chapter-name').textContent = chapterName;
+      document.getElementById('status-percent').textContent = Math.round(progress) + '%';
+      status.classList.add('visible');
+    } else {
+      status.classList.remove('visible');
+    }
+  });
+
+  // 챕터 이동
+  function goTo(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY - 60;
+      window.scrollTo({ top, behavior: 'smooth' });
+    }
+  }
+
+  // 목차 드로어
+  function openDrawer() {
+    document.getElementById('drawer').classList.add('open');
+    document.getElementById('drawer-overlay').classList.add('visible');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeDrawer() {
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('drawer-overlay').classList.remove('visible');
+    document.body.style.overflow = '';
+  }
+</script>
+</body>
+</html>
